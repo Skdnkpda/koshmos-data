@@ -92,7 +92,12 @@ async function us() {
 const read = (f) => (existsSync(OUT + f) ? JSON.parse(readFileSync(OUT + f, "utf8")) : null);
 const latestDate = (map) => Object.values(map).map((v) => v[1]).filter(Boolean).sort().at(-1) ?? "";
 
-const [mf, n, b, rates, usq] = await Promise.all([amfi(), nse(), bse(), fx(), us()]);
+// 30 Nov 2026: NSE/BSE and US prices are not republished until the exchanges' permissions and a licensed
+// feed are in place (EXCHANGE_DATA=1 turns them back on). eq.json and us.json stay as empty files so older
+// app versions, which still ask for them, keep getting fund NAVs and rates.
+const EXCHANGE = process.env.EXCHANGE_DATA === "1";
+const none = async () => null;
+const [mf, n, b, rates, usq] = await Promise.all([amfi(), EXCHANGE ? nse() : none(), EXCHANGE ? bse() : none(), fx(), EXCHANGE ? us() : none()]);
 const meta = read("meta.json") ?? {};
 const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 if (mf) {
@@ -106,6 +111,11 @@ if (n || b) {
   const eq = mergeEquity(n?.map ?? {}, b?.map ?? {});
   writeFileSync(OUT + "eq.json", JSON.stringify(eq));
   meta.eq = { date: latestDate(eq), count: Object.keys(eq).length, source: [n && "NSE", b && "BSE"].filter(Boolean).join(" + ") };
+}
+if (!EXCHANGE) {
+  writeFileSync(OUT + "eq.json", "{}");
+  writeFileSync(OUT + "us.json", "{}");
+  delete meta.eq; delete meta.us;
 }
 if (rates) {
   writeFileSync(OUT + "fx.json", JSON.stringify(rates.map));
