@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseAmfi, parseAmfiNames, parseBhavcopy, mergeEquity } from "./parse.mjs";
+import { parseAmfi, parseAmfiNames, parseAmfiMeta, parseBhavcopy, mergeEquity } from "./parse.mjs";
 
 test("AMFI NAVAll: both ISIN columns, section headings ignored", () => {
   const text = `Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
@@ -113,4 +113,29 @@ Axis Mutual Fund
     INF000X01AC7: "Old Style Fund",
   });
   assert.deepEqual(parseAmfi(text, "2026-12-08").INF846K01WJ1, [27.6875, "2026-12-07"]);
+});
+
+test("AMFI meta: category and fund house from the section lines, per ISIN", () => {
+  const text = `Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+
+Open Ended Schemes(Equity Scheme - Flexi Cap Fund)
+
+PPFAS Mutual Fund
+
+122639;INF879O01027;-;Parag Parikh Flexi Cap Fund;Direct Plan;Growth Option;87.1234;03-Nov-2026
+
+Close Ended Schemes(Income)
+
+Axis Mutual Fund
+
+140001;INF846K01AA1;INF846K01AB9;Axis Fixed Term Plan;Regular Plan;IDCW Option;10.5;03-Nov-2026`;
+  assert.deepEqual(parseAmfiMeta(text), {
+    cats: ["Open Ended|Equity Scheme - Flexi Cap Fund", "Close Ended|Income"],
+    amcs: ["PPFAS Mutual Fund", "Axis Mutual Fund"],
+    f: {
+      INF879O01027: [122639, 0, 0, "Parag Parikh Flexi Cap Fund", "Direct Plan", "Growth"],
+      INF846K01AA1: [140001, 1, 1, "Axis Fixed Term Plan", "Regular Plan", "IDCW"],
+      INF846K01AB9: [140001, 1, 1, "Axis Fixed Term Plan", "Regular Plan", "IDCW"],
+    },
+  });
 });

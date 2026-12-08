@@ -59,6 +59,43 @@ export function parseAmfiNames(text) {
   return out;
 }
 
+/**
+ * Fund details from the same AMFI file, for the website's fund pages (the app does not read this):
+ * { cats: [...], amcs: [...], f: { ISIN: [schemeCode, catIndex, amcIndex, "Scheme", "Plan", "Option"] } }.
+ * Category and fund house come from the section lines ("Open Ended Schemes(Equity Scheme - Flexi Cap Fund)")
+ * and the fund-house lines ("Axis Mutual Fund") above each block of rows.
+ */
+export function parseAmfiMeta(text) {
+  const cats = [], amcs = [], f = {};
+  const idx = (arr, v) => { let i = arr.indexOf(v); if (i < 0) { i = arr.length; arr.push(v); } return i; };
+  const lines = text.split(/\r?\n/);
+  const header = (lines.find((l) => /scheme\s*code/i.test(l)) ?? "").split(";").map((h) => h.trim().toLowerCase());
+  const iName = Math.max(0, header.findIndex((h) => /scheme\s*name/.test(h)));
+  const iPlan = header.findIndex((h) => /^plan$/.test(h)), iOption = header.findIndex((h) => /^option$/.test(h));
+  const iIsins = header.map((h, i) => (/isin/.test(h) ? i : -1)).filter((i) => i >= 0);
+  const isinCols = iIsins.length ? iIsins : [1, 2];
+  const part = (c, i) => (i >= 0 ? (c[i] ?? "").trim().replace(/\s+/g, " ") : "");
+  let cat = -1, amc = -1;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || /scheme\s*code/i.test(line)) continue;
+    if (!line.includes(";")) {
+      const m = line.match(/^(.*?Schemes?)\s*\((.*)\)\s*$/i);
+      if (m) cat = idx(cats, `${m[1].replace(/\s*Schemes?$/i, "").trim()}|${m[2].trim()}`);
+      else amc = idx(amcs, line.replace(/\s+/g, " "));
+      continue;
+    }
+    const c = line.split(";");
+    if (!/^\d+$/.test((c[0] ?? "").trim())) continue;
+    const name = part(c, iName || 3);
+    if (!name) continue;
+    const plan = part(c, iPlan), option = part(c, iOption).replace(/\s+option$/i, "");
+    for (const isin of isinCols.map((i) => (c[i] ?? "").trim().toUpperCase()))
+      if (/^IN[A-Z0-9]{10}$/.test(isin)) f[isin] = [Number(c[0].trim()), cat, amc, name, plan === "-" ? "" : plan, option === "-" ? "" : option];
+  }
+  return { cats, amcs, f };
+}
+
 /** Split a CSV line (no embedded newlines in these files). */
 function cells(line) {
   const out = [];
