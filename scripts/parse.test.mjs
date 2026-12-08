@@ -91,3 +91,26 @@ Open Ended Schemes(Equity Scheme - Flexi Cap Fund)
     INF209K01AK6: "Aditya Birla Sun Life Liquid Fund - IDCW",
   });
 });
+
+test("AMFI names: plan and option columns (late 2026 layout) keep each plan distinct", () => {
+  const text = `Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+
+Open Ended Schemes(Solution Oriented Scheme - Children's Fund)
+
+Axis Mutual Fund
+
+135762;INF846K01WO1;-;Axis Children's Fund;Direct Plan;Growth Option;31.8585;07-Dec-2026
+135765;INF846K01WP8;-;Axis Children's Fund;Direct Plan;IDCW Option;29.3474;07-Dec-2026
+135759;INF846K01WJ1;-;Axis Children's Fund;Regular Plan;Growth Option;27.6875;07-Dec-2026
+140000;INF000X01AA1;INF000X01AB9;Some Fund - Direct Plan;Direct Plan;IDCW Option;10.5;07-Dec-2026
+140001;INF000X01AC7;-;Old Style Fund;-;-;12.25;07-Dec-2026`;
+  assert.deepEqual(parseAmfiNames(text), {
+    INF846K01WO1: "Axis Children's Fund - Direct Plan - Growth",
+    INF846K01WP8: "Axis Children's Fund - Direct Plan - IDCW",
+    INF846K01WJ1: "Axis Children's Fund - Regular Plan - Growth",
+    INF000X01AA1: "Some Fund - Direct Plan - IDCW",
+    INF000X01AB9: "Some Fund - Direct Plan - IDCW",
+    INF000X01AC7: "Old Style Fund",
+  });
+  assert.deepEqual(parseAmfi(text, "2026-12-08").INF846K01WJ1, [27.6875, "2026-12-07"]);
+});

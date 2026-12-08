@@ -39,13 +39,20 @@ export function parseAmfiNames(text) {
   const lines = text.split(/\r?\n/);
   const header = (lines.find((l) => /scheme\s*code/i.test(l)) ?? "").split(";").map((h) => h.trim().toLowerCase());
   const iName = Math.max(0, header.findIndex((h) => /scheme\s*name/.test(h)));
+  // Since late 2026 AMFI prints the plan and option in their own columns ("Direct Plan", "Growth Option"); the name
+  // keeps the earlier one-string form ("… Fund - Direct Plan - Growth") so each plan of a scheme stays distinct.
+  const iPlan = header.findIndex((h) => /^plan$/.test(h)), iOption = header.findIndex((h) => /^option$/.test(h));
   const iIsins = header.map((h, i) => (/isin/.test(h) ? i : -1)).filter((i) => i >= 0);
   const isinCols = iIsins.length ? iIsins : [1, 2];
+  const part = (c, i) => (i >= 0 ? (c[i] ?? "").trim().replace(/\s+/g, " ") : "");
   for (const line of lines) {
     const c = line.split(";");
     if (!/^\d+$/.test((c[0] ?? "").trim())) continue;
-    const name = (c[iName || 3] ?? "").trim().replace(/\s+/g, " ");
+    let name = part(c, iName || 3);
     if (!name) continue;
+    const plan = part(c, iPlan), option = part(c, iOption).replace(/\s+option$/i, "");
+    for (const extra of [plan, option])
+      if (extra && extra !== "-" && !name.toLowerCase().includes(extra.toLowerCase())) name += " - " + extra;
     for (const isin of isinCols.map((i) => (c[i] ?? "").trim().toUpperCase()))
       if (/^IN[A-Z0-9]{10}$/.test(isin)) out[isin] = name;
   }
