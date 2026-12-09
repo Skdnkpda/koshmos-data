@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SERIES, parseBseIndexCsv, parseIbja, parseNseIndices, parseNasdaqHistory, parseCboeHistory, mergeHistory, summarise, fillChanges, parseEcbUsdInrHistory } from "./markets.mjs";
+import { SERIES, parseBseIndexCsv, parseIbja, parseIbjaToday, addIbjaToday, parseNseIndices, parseNasdaqHistory, parseCboeHistory, mergeHistory, summarise, fillChanges, parseEcbUsdInrHistory } from "./markets.mjs";
 import { parseBhavcopy } from "./parse.mjs";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
@@ -129,10 +129,13 @@ if (EXCHANGE) for (const [id, isin] of [["gold", "INF204KB17I5"], ["silver", "IN
 
 // Gold and silver in rupees: IBJA's published closing rates, 30 days per read (fills history from day one).
 try {
-  const { gold10g, silverkg } = parseIbja(await (await get("https://ibjarates.com/")).text());
-  hist.gold10g = mergeHistory(hist.gold10g, gold10g); sources.gold10g = "IBJA";
-  if (silverkg.length) { hist.silverkg = mergeHistory(hist.silverkg, silverkg); sources.silverkg = "IBJA"; }
-  log("IBJA:", gold10g.at(-1), silverkg.at(-1));
+  const page = await (await get("https://ibjarates.com/")).text();
+  const { gold10g, silverkg } = parseIbja(page);
+  // Today's closing rate sits in the top table only; the previous-dates tables start from yesterday.
+  const now = parseIbjaToday(page), istDate = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  hist.gold10g = addIbjaToday(hist.gold10g, gold10g, now?.gold, istDate); sources.gold10g = "IBJA";
+  if (silverkg.length) { hist.silverkg = addIbjaToday(hist.silverkg, silverkg, now?.silver, istDate); sources.silverkg = "IBJA"; }
+  log("IBJA:", Object.entries(hist.gold10g).at(-1), Object.entries(hist.silverkg ?? {}).at(-1), "today's PM:", now);
 } catch (e) { log("IBJA:", e.message); }
 
 // Without exchange data, keep no exchange history at all and publish only the rupee and IBJA metals.

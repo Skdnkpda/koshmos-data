@@ -55,6 +55,41 @@ export function parseCboeHistory(json, keep = 400, scale = 1) {
 }
 
 /** Add points to a { date: close } history and keep the newest `keep` days. */
+/**
+ * IBJA home page → today's closing (PM) rates from the top "Purity AM PM" table, which shows no date.
+ * Returns { gold, silver } (₹ per 10 g of 999 gold, ₹ per kg of 999 silver) or null while the PM column is
+ * still empty (IBJA publishes it around 5 pm IST). The "previous dates" tables never include today, so without
+ * this the rates were always a day behind.
+ */
+export function parseIbjaToday(html) {
+  const text = String(html).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\|/g, " ").replace(/\s+/g, " ");
+  const at = text.search(/Purity AM PM/);
+  if (at < 0) return null;
+  const top = text.slice(at, at + 1500);
+  const pm = (re) => { const m = top.match(re); const v = m && m[2] ? Number(m[2]) : NaN; return v > 10000 && v < 10000000 ? v : null; };
+  const gold = pm(/Gold 999 ([\d.]+)(?: ([\d.]+))? Gold 995/);
+  const silver = pm(/Silver 999 ([\d.]+)(?: ([\d.]+))? Platinum/);
+  return gold ? { gold, silver } : null;
+}
+
+/**
+ * Adds today's IBJA closing rate to the history, but only when it is clearly today's: a weekday in IST, the
+ * PM rate published, and different from the newest "previous dates" row (on holidays and before 5 pm the top
+ * table still shows an older day). The previous-dates table is the record: any day inside its window that it
+ * doesn't list (a holiday guessed as a working day) is dropped on the next read.
+ */
+export function addIbjaToday(hist = {}, table = [], today, istDate) {
+  const out = { ...hist };
+  if (table.length) {
+    const listed = new Set(table.map(([d]) => d)), from = table[0][0], to = table.at(-1)[0];
+    for (const d of Object.keys(out)) if (d >= from && d <= to && !listed.has(d)) delete out[d];
+  }
+  const day = new Date(istDate + "T00:00:00Z").getUTCDay();
+  const last = table.at(-1);
+  if (today > 0 && ![0, 6].includes(day) && (!last || (istDate > last[0] && today !== last[1]))) out[istDate] = today;
+  return mergeHistory(out, table);
+}
+
 export function mergeHistory(hist = {}, points = [], keep = 400) {
   const all = { ...hist };
   for (const [d, c] of points) if (c > 0) all[d] = Math.round(c * 100) / 100;

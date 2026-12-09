@@ -56,3 +56,25 @@ test("IBJA rows borrow the ETF's change only where their own history is too shor
   assert.equal(fillChanges(etf, own), etf);
   assert.equal(fillChanges(own, null), own);
 });
+
+test("IBJA today's closing rate from the top table", async () => {
+  const { parseIbjaToday, addIbjaToday } = await import("./markets.mjs");
+  const top = (pm, spm) => `<h3>12808 (1 Gram)</h3><table><tr><th>Purity</th><th>AM</th><th>PM</th></tr>
+  <tr><td>Gold 999</td><td>128075</td><td>${pm}</td></tr><tr><td>Gold 995</td><td>127562</td><td></td></tr>
+  <tr><td>Silver 999</td><td>154734</td><td>${spm}</td></tr><tr><td>Platinum 999</td><td>47908</td><td></td></tr></table>`;
+  assert.deepEqual(parseIbjaToday(top("128440", "155210")), { gold: 128440, silver: 155210 });
+  assert.equal(parseIbjaToday(top("", "")), null, "no PM yet → nothing for today");
+  assert.equal(parseIbjaToday("<p>maintenance</p>"), null);
+  const table = [["2026-12-07", 128945], ["2026-12-08", 128966]];
+  // Weekday evening with a new PM rate → today is added.
+  assert.deepEqual(Object.entries(addIbjaToday({}, table, 128440, "2026-12-09")).at(-1), ["2026-12-09", 128440]);
+  // Same as the newest table row (holiday or stale page) → not added.
+  assert.equal(addIbjaToday({}, table, 128966, "2026-12-09")["2026-12-09"], undefined);
+  // Weekend → not added.
+  assert.equal(addIbjaToday({}, table, 128440, "2026-12-12")["2026-12-12"], undefined);
+  // A guessed day the table later doesn't list is dropped; listed days stay.
+  const later = addIbjaToday({ "2026-12-08": 128966, "2026-12-09": 128440 }, [["2026-12-08", 128966], ["2026-12-10", 129000]], null, "2026-12-11");
+  assert.deepEqual(Object.keys(later), ["2026-12-08", "2026-12-10"]);
+  // The table wins over a provisional value for the same day.
+  assert.equal(addIbjaToday({ "2026-12-09": 128440 }, [["2026-12-09", 128450]], null, "2026-12-10")["2026-12-09"], 128450);
+});

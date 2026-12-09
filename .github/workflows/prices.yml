@@ -1,6 +1,7 @@
 name: Daily prices
 on:
   schedule:
+    - cron: "50 12 * * 1-5" # 18:20 IST on weekdays, after IBJA's closing gold and silver rates
     - cron: "40 16 * * 1-5" # 22:10 IST on weekdays, after markets and most NAVs
     - cron: "10 3 * * *"    # 08:40 IST daily, picks up late NAVs
   workflow_dispatch:
