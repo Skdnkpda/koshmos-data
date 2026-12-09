@@ -96,8 +96,12 @@ const latestDate = (map) => Object.values(map).map((v) => v[1]).filter(Boolean).
 // feed are in place (EXCHANGE_DATA=1 turns them back on). eq.json and us.json stay as empty files so older
 // app versions, which still ask for them, keep getting fund NAVs and rates.
 const EXCHANGE = process.env.EXCHANGE_DATA === "1";
+// 9 Dec 2026: AMFI's NAVs and scheme names are not republished until AMFI approves in writing (its terms allow
+// personal, non-commercial use only). AMFI_DATA=1 turns them back on. mf.json and mf-names.json stay as empty
+// files so app versions that still ask for them get nothing, without an error.
+const AMFI = process.env.AMFI_DATA === "1";
 const none = async () => null;
-const [mf, n, b, rates, usq] = await Promise.all([amfi(), EXCHANGE ? nse() : none(), EXCHANGE ? bse() : none(), fx(), EXCHANGE ? us() : none()]);
+const [mf, n, b, rates, usq] = await Promise.all([AMFI ? amfi() : none(), EXCHANGE ? nse() : none(), EXCHANGE ? bse() : none(), fx(), EXCHANGE ? us() : none()]);
 const meta = read("meta.json") ?? {};
 const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
 if (mf) {
@@ -108,6 +112,11 @@ if (mf) {
   // mf-meta.json (fund details for the website's fund pages) is not written since 9 Dec: the website shows no AMFI
   // data until AMFI approves in writing. parseAmfiMeta stays for when it does.
   meta.mf = { date: latestDate(mf.map), count: Object.keys(mf.map).length, source: "AMFI" };
+}
+if (!AMFI) {
+  writeFileSync(OUT + "mf.json", "{}");
+  writeFileSync(OUT + "mf-names.json", "{}");
+  delete meta.mf;
 }
 if (n || b) {
   const eq = mergeEquity(n?.map ?? {}, b?.map ?? {});
